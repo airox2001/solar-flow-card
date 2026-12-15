@@ -1,5 +1,5 @@
 /* casa-energia-card — scheda flusso energia (Sole / Enel / Batteria / Casa) */
-const CE_VERSION = "1.1.0";
+const CE_VERSION = "1.2.0";
 
 const CE_METEO = {
   "clear-night": "sereno", cloudy: "nuvoloso", exceptional: "eccezionale", fog: "nebbia",
@@ -156,6 +156,11 @@ class CasaEnergiaCard extends HTMLElement {
   .flash { position:absolute; inset:0; background:#fff; opacity:0; animation:flash 7s infinite; }
   @keyframes flash { 0%,90%,100% { opacity:0; } 91% { opacity:.75; } 92% { opacity:0; } 94% { opacity:.55; } 95% { opacity:0; } }
   @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  .money { position:absolute; transform:translate(-50%,-50%); padding:.45cqw .9cqw; border-radius:1.2cqw; font-size:1.25cqw; font-weight:700; line-height:1.2; text-align:center; white-space:nowrap; display:none; backdrop-filter:blur(4px); }
+  .money small { display:block; font-size:.85cqw; font-weight:600; opacity:.75; letter-spacing:.08em; text-transform:uppercase; }
+  .money.on { display:block; }
+  #m-grid { left:17%; top:66%; background:rgba(255,59,92,.12); border:.15cqw solid #ff3b5c; color:#c9184a; box-shadow:0 0 1.2cqw rgba(255,59,92,.35); }
+  #m-sun { left:72.5%; top:38%; background:rgba(46,232,108,.13); border:.15cqw solid #2EE86C; color:#2b8a3e; box-shadow:0 0 1.2cqw rgba(46,232,108,.35); }
   #sun-orb.on { animation: pulse 4s ease-in-out infinite; transform-origin: 500px 130px; transform-box: view-box; }
 </style>
 <ha-card><div class="wrap">
@@ -249,6 +254,7 @@ class CasaEnergiaCard extends HTMLElement {
 <div class="lbl" style="left:77.4%;top:70.3%;font-size:1.05cqw;font-weight:600;color:#2f9e44" id="bat-out"></div>
 <div class="lbl" style="left:71%;top:74%"><div class="cap">Inverter</div></div>
 <div class="lbl" style="left:71%;top:65%"><div style="font-size:1.6cqw;font-weight:600" id="inv-v">—</div></div>
+<div class="money" id="m-grid"></div><div class="money" id="m-sun"></div>
 <div id="apps"></div>
 </div><div id="apps2"></div></ha-card>`;
     this._built = true;
@@ -372,6 +378,21 @@ class CasaEnergiaCard extends HTMLElement {
     this._set("casa-en-c", gn);
     this._set("enel-v", this._fmt(grid));
     this._set("enel-s", (grid || 0) >= TH ? `casa su ${gn}` : "non in uso");
+
+    // Euro: quanto costa la rete e quanto risparmia il fotovoltaico, adesso
+    const price = c.price_entity ? this._num(c.price_entity) : (c.price !== undefined ? parseFloat(c.price) : null);
+    const mg = this.shadowRoot.getElementById("m-grid"), ms = this.shadowRoot.getElementById("m-sun");
+    if (price !== null && !isNaN(price)) {
+      const cur = c.currency || "€", m = (v) => `${v.toFixed(2).replace(".", ",")} ${cur}`;
+      const onGrid = (grid || 0) >= TH;
+      const gTot = c.grid_cost_total ? this._num(c.grid_cost_total) : null;
+      const sTot = c.savings_total ? this._num(c.savings_total) : null;
+      mg.classList.toggle("on", onGrid || gTot !== null);
+      this._html("m-grid", `spesa ${m((grid || 0) / 1000 * price)}/h${gTot !== null ? `<small>oggi ${m(gTot)}</small>` : ""}`);
+      const sRate = onGrid ? 0 : Math.max(0, load || 0) / 1000 * price;
+      ms.classList.toggle("on", sRate > 0 || sTot !== null);
+      this._html("m-sun", `risparmio +${m(sRate)}/h${sTot !== null ? `<small>${m(sTot)}</small>` : ""}`);
+    } else { mg.classList.remove("on"); ms.classList.remove("on"); }
 
     // Batteria
     this._set("bat-soc", soc === null ? "—" : `${Math.round(soc)}%`);
